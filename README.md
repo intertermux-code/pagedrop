@@ -149,7 +149,7 @@ difference. A conversion that succeeds prints nothing.
 | `--log-path` | engine warnings written to a file |
 | `-q, --quiet` | suppress the shim's own notes |
 | `--print-media-type`, `--disable-smart-shrinking`, `--enable-local-file-access`, `--disable-javascript`, `--no-stop-slow-scripts`, `--lowquality` | accepted: this engine already behaves that way |
-| `--dpi 96`, `--zoom 1`, `--copies 1`, `--image-dpi 600`, `--image-quality 94` | accepted at wkhtmltopdf's default value, refused above it |
+| `--dpi 96`, `--zoom 1`, `--copies 1`, `--image-dpi 600`, `--image-quality 94` | accepted only at wkhtmltopdf's default value; any other value is refused |
 
 Anything not on that list is refused: with an explanation where the two engines
 genuinely differ, and as an unknown option where the flag does not exist at
