@@ -246,6 +246,12 @@ class TestRefusals:
         ("outline-depth", "2.5"),
         ("header-font-size", "big"),
         ("footer-font-size", "huge"),
+        ("header-font-size", "nan"),
+        ("header-font-size", "inf"),
+        ("header-font-size", "-inf"),
+        ("header-font-size", "1e309"),
+        ("footer-font-size", "nan"),
+        ("footer-font-size", "1e309"),
     ])
     def test_an_option_value_that_is_not_a_number_is_a_bad_request(self, running, option, value):
         status, _, body = json_post(running, {"html": DOCUMENT, "options": {option: value}})

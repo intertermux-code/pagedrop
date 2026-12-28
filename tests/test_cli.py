@@ -71,13 +71,18 @@ def test_missing_input_file_is_refused(tmp_path, capsys):
     ["--outline-depth", "2.5"],
     ["--header-font-size", "big"],
     ["--footer-font-size", "huge"],
+    ["--header-font-size", "nan"],
+    ["--header-font-size", "1e309"],
+    ["--footer-font-size", "inf"],
+    ["--footer-font-size=-inf"],
 ])
 def test_a_number_flag_that_is_not_a_number_is_refused_without_a_trace(tmp_path, source, capsys, argv):
     target = tmp_path / "out.pdf"
     assert run(tmp_path, [source, target, *argv]) == 1
     err = capsys.readouterr().err
 
-    assert f"option '{argv[0]}' takes" in err
+    option = argv[0].split("=", 1)[0]
+    assert f"option '{option}' takes" in err
     assert "Traceback" not in err
     assert not target.exists()
 

@@ -234,6 +234,28 @@ def test_a_number_option_still_takes_the_numbers_it_did(page, out):
     assert flags.build_job(parse([page, out, "--footer-left", "x", "--footer-font-size", "12"])).footer.font_size == 12.0
 
 
+@pytest.mark.parametrize("option", ["--header-font-size", "--footer-font-size"])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "1e309"])
+def test_font_size_refuses_non_finite_values(page, out, option, value):
+    with pytest.raises(ShimError) as error:
+        parse([page, out, f"{option}={value}"])
+    message = str(error.value)
+    assert option in message and f"'{value}'" in message
+
+
+def test_finite_font_size_still_renders_the_band(page, out):
+    import io
+    from pypdf import PdfReader
+    from pagedrop import engine
+
+    data = engine.render(flags.build_job(parse([
+        page, out, "--header-left", "ACME", "--header-font-size", "9.5",
+        "--footer-right", "Page 1", "--footer-font-size", "8.5",
+    ])))
+    text = "".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages)
+    assert "ACME" in text and "Page 1" in text
+
+
 @pytest.mark.parametrize("value", ["0", "-1", "-100"])
 def test_outline_depth_refuses_zero_and_negative(page, out, value):
     with pytest.raises(ShimError) as error:
@@ -265,6 +287,12 @@ def test_outline_depth_one_hides_everything_deeper(page, out):
     assert job.outline_depth == 1
     css = engine._outline_css(job)
     assert any("h2" in rule and "h3" in rule for rule in css)
+
+
+def test_outline_depth_accepts_large_integer(page, out):
+    depth = "9" * 400
+    job = flags.build_job(parse([page, out, "--outline-depth", depth]))
+    assert job.outline_depth == int(depth)
 
 
 @pytest.mark.parametrize("argv", [["--print-media-type"], ["--disable-smart-shrinking"],

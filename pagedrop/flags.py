@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import math
 import os
 import re
 import shlex
@@ -357,6 +358,8 @@ def _number(value: object, option: str, whole: bool = False, minimum: Optional[f
     try:
         result = int(str(value).strip()) if whole else float(str(value).strip())
     except ValueError:
+        raise ShimError(f"option '{option}' takes {kind}, e.g. {example}, not '{value}'") from None
+    if isinstance(result, float) and not math.isfinite(result):
         raise ShimError(f"option '{option}' takes {kind}, e.g. {example}, not '{value}'") from None
     if minimum is not None and result < minimum:
         raise ShimError(f"option '{option}' has to be at least {minimum:g}, not '{value}'") from None
