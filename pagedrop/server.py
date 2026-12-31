@@ -377,6 +377,8 @@ def parse_args(argv: Sequence[str], prog: str) -> Settings:
     # The environment is only read for the port the command line left to chance,
     # so a stale PAGEDROP_PORT cannot spoil a run that names one.
     port = arguments.port if arguments.port is not None else _default_port()
+    if not 0 <= port <= 65535:
+        raise ShimError(f"port must be between 0 and 65535, got {port}")
     if arguments.max_concurrent < 1:
         raise ShimError("option '--max-concurrent' has to be at least 1")
     if arguments.max_body < 1:

@@ -586,6 +586,27 @@ class TestSettings:
             server.parse_args(argv, "pagedrop")
         assert "at least 1" in str(error.value)
 
+    @pytest.mark.parametrize("argv", [["--port", "-1"], ["--port=-1"], ["--port", "65536"]])
+    def test_an_out_of_range_port_is_refused(self, argv):
+        with pytest.raises(ShimError) as error:
+            server.parse_args(argv, "pagedrop")
+        assert "0 and 65535" in str(error.value)
+
+    @pytest.mark.parametrize("env_port", ["-1", "65536"])
+    def test_an_out_of_range_env_port_is_refused(self, monkeypatch, env_port):
+        monkeypatch.setenv("PAGEDROP_PORT", env_port)
+        with pytest.raises(ShimError) as error:
+            server.parse_args([], "pagedrop")
+        assert "0 and 65535" in str(error.value)
+
+    @pytest.mark.parametrize("port", [0, 65535])
+    def test_boundary_ports_are_accepted(self, port):
+        assert server.parse_args(["--port", str(port)], "pagedrop").port == port
+
+    def test_an_out_of_range_port_exits_one_without_a_trace(self, capsys):
+        assert cli.main(["serve", "--port", "-1"], prog="pagedrop") == 1
+        assert "0 and 65535" in capsys.readouterr().err
+
     def test_a_usage_error_is_exit_one_and_points_at_the_help_page(self, capsys):
         assert cli.main(["serve", "--nonsense"], prog="pagedrop") == 1
         assert "try 'pagedrop serve --help'" in capsys.readouterr().err
