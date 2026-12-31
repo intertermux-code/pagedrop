@@ -204,28 +204,60 @@ def _prog_name() -> str:
     return name or "wkhtmltopdf"
 
 
+def _dispatch(argv: Sequence[str], prog: str):
+    """Run one command line. Returns ``(status, job)``; ``job`` may be None."""
+    try:
+        if argv and argv[0] == cover.KEYWORD:
+            return 0, cover.run(argv[1:], prog)
+        if argv and argv[0] == server.SUBCOMMAND:
+            return server.run(argv[1:], prog), None
+        return 0, run(argv, prog)
+    except EncodingError as error:
+        sys.stderr.write(f"{prog}: {error}\n")
+        return 2, None
+    except OutputError as error:
+        sys.stderr.write(f"{prog}: {error}\n")
+        return 2, None
+    except ShimError as error:
+        sys.stderr.write(f"{prog}: {error}\n")
+        return 1, None
+    except SystemExit:
+        return 0, None
+
+
+def _broken_pipe_exit() -> int:
+    """Silence stdout and exit as a SIGPIPE death would (128 + 13)."""
+    # An early-closing consumer is normal for a piped CLI, not a failure.
+    # Redirect fd 1 to the null device so the shutdown flush stays silent.
+    # sys.stdout may have no real fd when embedded or replaced in tests.
+    try:
+        fd = sys.stdout.fileno()
+    except (AttributeError, OSError, ValueError):
+        return 141
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(devnull, fd)
+    finally:
+        os.close(devnull)
+    try:
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError, ValueError):
+        pass
+    return 141
+
+
 def main(argv: Optional[Sequence[str]] = None, prog: Optional[str] = None) -> int:
     prog = prog or _prog_name()
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        if argv and argv[0] == cover.KEYWORD:
-            job = cover.run(argv[1:], prog)
-        elif argv and argv[0] == server.SUBCOMMAND:
-            return server.run(argv[1:], prog)
-        else:
-            job = run(argv, prog)
-    except EncodingError as error:
-        sys.stderr.write(f"{prog}: {error}\n")
-        return 2
-    except OutputError as error:
-        sys.stderr.write(f"{prog}: {error}\n")
-        return 2
-    except ShimError as error:
-        sys.stderr.write(f"{prog}: {error}\n")
-        return 1
-    except SystemExit:
-        return 0
-    if not job.quiet:
+        status, job = _dispatch(argv, prog)
+        # Flush while the broken-pipe handler is still in scope, so a small
+        # buffered write to an early-closing consumer is caught here, not by
+        # the interpreter's shutdown flush after main() has returned.
+        sys.stdout.flush()
+    except BrokenPipeError:
+        return _broken_pipe_exit()
+    if job is not None and not job.quiet:
         for note in job.notes:
             report(note, prog, job.log_path)
-    return 0
+    return status

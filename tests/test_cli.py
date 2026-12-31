@@ -2,6 +2,9 @@ import io
 import logging
 import os
 import re
+import subprocess
+import sys
+import threading
 
 import pytest
 from pypdf import PdfReader
@@ -245,3 +248,82 @@ def test_valid_output_still_writes_pdf(tmp_path, source, capsys):
     data = target.read_bytes()
     assert data.startswith(b"%PDF")
     assert len(data) > 1000
+
+
+def test_broken_pipe_exits_quietly_with_sigpipe_code(tmp_path):
+    # More than a pipe buffer of PDF bytes, so the write meets EPIPE once the
+    # consumer closes after its first read.
+    page = tmp_path / "large.html"
+    page.write_text(
+        "<html><body>" + "".join(
+            f"<p>Paragraph {i}: the quick brown fox jumps over the lazy dog. Padding text for a large PDF.</p>"
+            for i in range(6000)
+        ) + "</body></html>",
+        encoding="utf-8",
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "pagedrop", str(page), "-"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    # A watchdog also bounds the first read, which has no timeout of its own.
+    watchdog = threading.Timer(60, proc.kill)
+    watchdog.start()
+    try:
+        assert proc.stdout is not None
+        proc.stdout.read(100)
+        proc.stdout.close()
+        _, err = proc.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        pytest.fail("pagedrop hung when its stdout consumer closed early")
+    finally:
+        watchdog.cancel()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    assert proc.returncode == 141
+    text = err.decode("utf-8", errors="replace")
+    assert "BrokenPipeError" not in text
+    assert "Traceback" not in text
+    assert "Exception ignored" not in text
+
+
+def test_small_text_broken_pipe_exits_quietly_with_sigpipe_code():
+    # Small buffered text fits in the pipe buffer, so without an explicit
+    # flush the pipe error only shows up at the interpreter's shutdown flush.
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "pagedrop", "--version"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    watchdog = threading.Timer(60, proc.kill)
+    watchdog.start()
+    try:
+        assert proc.stdout is not None
+        proc.stdout.close()  # close before reading any bytes
+        _, err = proc.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        pytest.fail("pagedrop hung when its stdout consumer closed early")
+    finally:
+        watchdog.cancel()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    assert proc.returncode == 141
+    text = err.decode("utf-8", errors="replace")
+    assert "BrokenPipeError" not in text
+    assert "Traceback" not in text
+    assert "Exception ignored" not in text
+
+
+def test_broken_pipe_handler_tolerates_stdout_without_a_fd(monkeypatch):
+    class Pipe(io.StringIO):
+        def flush(self):
+            raise BrokenPipeError(32, "Broken pipe")
+
+    monkeypatch.setattr(sys, "stdout", Pipe())
+    assert cli.main(["--version"], prog="wkhtmltopdf") == 141
